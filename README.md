@@ -22,7 +22,8 @@ reaches that was not translated back to the disassembler. Output goes to `out/`.
 
     runtime/boot.sh ITP.EXE FLOPPY_DIR GAME.cue font.rom
 
-The cue sheet's image file must be beside it; its size gives the disc length.
+The cue sheet may name one image for the whole disc or one for each track; the
+images must be beside it.
 
 `FLOPPY_DIR` must also hold the game's sound driver, `AVSDRV.SYS`, which is
 translated along with the program. `tools/fdi.py` unpacks a floppy image into
@@ -37,8 +38,9 @@ Needs an Android SDK with build-tools, `platforms;android-33` and an NDK, a JDK,
 and Python 3 with capstone. The app needs Android 13 or later.
 
 `GAME_DIR` holds the floppy image and `font.rom`. The result is
-`out/Policenauts.apk`, which contains your game files: do not share it. Copy
-`P_NAUTS.cue` and `P_NAUTS.bin` to `/sdcard/Policenauts/` on the phone. Saves,
+`out/Policenauts.apk`, which contains your game files: do not share it. Copy your
+CD's `.cue` file and the `.bin` files it names (one, or one for each track) to
+`/sdcard/Policenauts/` on the phone. Saves,
 `policenauts.log` and `seeds.txt` (code the translation missed) are written there.
 
 Lip sync needs NEC's own PC-9801-86 sound driver. If the floppy carries another

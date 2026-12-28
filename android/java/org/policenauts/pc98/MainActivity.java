@@ -156,7 +156,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             }
         }
         if (cue == null) {
-            message.setText("Copy P_NAUTS.cue and P_NAUTS.bin to " + game);
+            message.setText("Copy your CD's .cue file and the .bin files it names to " + game);
             return;
         }
         try {

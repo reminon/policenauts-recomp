@@ -21,7 +21,8 @@ void cdrom_volume(int percent) { music_volume = percent; }
 #define HEADER 0x40            /* our device driver header, in HLE_SEG */
 #define DRIVE ('Q' - 'A')
 
-static struct { uint32_t start; int audio; uint64_t offset; } tracks[TRACKS + 1]; /* offset: of sector start in the image */
+/* offset: of sector start within the track's own image file */
+static struct { uint32_t start; int audio; FILE *file; uint64_t offset; } tracks[TRACKS + 1];
 static int track_count;
 static uint32_t leadout;
 static uint32_t play_from, play_length;
@@ -29,7 +30,7 @@ static long long play_since;
 static int playing, paused;
 static uint64_t played;        /* samples heard since play_from */
 static uint16_t request_seg, request_off;
-static FILE *disc;             /* the image named by the cue sheet */
+static FILE *disc;             /* the image that holds the data track */
 static uint32_t user_sector, user_skip; /* data track: stored size and header of a sector */
 
 static uint32_t msf_to_sectors(const char *text) {
@@ -38,45 +39,9 @@ static uint32_t msf_to_sectors(const char *text) {
     return (m * 60 + s) * 75 + f;
 }
 
-void cdrom_load(const char *cue_path) {
-    FILE *cue = fopen(cue_path, "r");
-    if (!cue) { fprintf(stderr, "cannot open %s\n", cue_path); exit(1); }
-    char line[512], image[256] = "", mode[32] = "", time[16];
-    uint32_t pregap = 0, previous_index = 0, sector_size = 0;
-    uint64_t offset = 0; /* bytes of the image before previous_index */
-    int number = 0, index, indexed = 0;
-    while (fgets(line, sizeof line, cue)) {
-        char *quote = strchr(line, '"');
-        if (strstr(line, "FILE") && quote) {
-            if (image[0]) { fprintf(stderr, "multi-file cue sheets are not supported\n"); exit(1); }
-            snprintf(image, sizeof image, "%.*s", (int)strcspn(quote + 1, "\""), quote + 1);
-        } else if (sscanf(line, " TRACK %d %31s", &number, mode) == 2) {
-            if (number < 1 || number > TRACKS) break;
-            track_count = number;
-            indexed = 0;
-        } else if (sscanf(line, " PREGAP %15s", time) == 1) {
-            pregap += msf_to_sectors(time);
-        } else if (sscanf(line, " INDEX %d %15s", &index, time) == 2) {
-            uint32_t at = msf_to_sectors(time);
-            if (!indexed) { /* a track's stored sectors begin at its first index */
-                offset += (uint64_t)(at - previous_index) * sector_size;
-                previous_index = at;
-                sector_size = !strcmp(mode, "MODE1/2048") ? 2048 : 2352;
-                indexed = 1;
-            }
-            if (index != 1) continue;
-            tracks[number].start = at + pregap;
-            tracks[number].audio = !strcmp(mode, "AUDIO");
-            tracks[number].offset = offset + (uint64_t)(at - previous_index) * sector_size;
-            if (number == 1) {
-                user_sector = sector_size;
-                user_skip = !strcmp(mode, "MODE1/2048") ? 0 : !strcmp(mode, "MODE2/2352") ? 24 : 16;
-            }
-        }
-    }
-    fclose(cue);
-
-    /* The lead-out comes from the size of the image next to the cue sheet. */
+/* Open an image named by the cue sheet, which lies beside it. Cue sheets and
+ * the files they name often differ in case. */
+static FILE *open_image(const char *cue_path, const char *image, uint64_t *size) {
     char folder[1024], path[1300];
     snprintf(folder, sizeof folder, "%s", cue_path);
     char *slash = strrchr(folder, '/');
@@ -85,14 +50,78 @@ void cdrom_load(const char *cue_path) {
     DIR *d = opendir(folder);
     struct dirent *e;
     struct stat info;
-    while (d && (e = readdir(d)))
+    FILE *file = NULL;
+    while (d && !file && (e = readdir(d)))
         if (!strcasecmp(e->d_name, image)) {
             snprintf(path, sizeof path, "%s/%s", folder, e->d_name);
-            if (!stat(path, &info) && sector_size && (disc = fopen(path, "rb")))
-                leadout = previous_index + pregap + (uint32_t)(((uint64_t)info.st_size - offset) / sector_size);
+            if (!stat(path, &info) && (file = fopen(path, "rb"))) *size = (uint64_t)info.st_size;
         }
     if (d) closedir(d);
-    if (!track_count || !leadout) { fprintf(stderr, "no usable tracks or image for %s\n", cue_path); exit(1); }
+    if (!file) { fprintf(stderr, "cannot open %s, named by %s\n", image, cue_path); exit(1); }
+    return file;
+}
+
+/* A cue sheet names one image for the whole disc, or one for each track. The
+ * disc's sectors run on from each file to the next; times in the sheet are
+ * counted from the start of the file they are in. */
+void cdrom_load(const char *cue_path) {
+    FILE *cue = fopen(cue_path, "r");
+    if (!cue) { fprintf(stderr, "cannot open %s\n", cue_path); exit(1); }
+    char line[512], image[256], mode[32] = "", time[16];
+    FILE *file = NULL;
+    uint64_t size = 0;
+    uint32_t base = 0;                         /* sectors in the files before this one */
+    uint32_t pregap = 0;                       /* sectors on the disc but in no file */
+    uint32_t previous_index = 0, sector_size = 0;
+    uint64_t offset = 0;                       /* bytes of the file before previous_index */
+    int number = 0, index, indexed = 0;
+    while (fgets(line, sizeof line, cue)) {
+        char *quote = strchr(line, '"');
+        if (strstr(line, "FILE") && quote) {
+            char *end = strchr(quote + 1, '"');
+            if (!end || !strstr(end, "BINARY")) {
+                fprintf(stderr, "only BINARY images are supported: %s", line);
+                exit(1);
+            }
+            if (file) {
+                if (!sector_size) { fprintf(stderr, "an image in %s has no track\n", cue_path); exit(1); }
+                base += previous_index + (uint32_t)((size - offset) / sector_size);
+            }
+            snprintf(image, sizeof image, "%.*s", (int)(end - quote - 1), quote + 1);
+            file = open_image(cue_path, image, &size);
+            previous_index = sector_size = 0;
+            offset = 0;
+        } else if (sscanf(line, " TRACK %d %31s", &number, mode) == 2) {
+            if (number < 1 || number > TRACKS) break;
+            track_count = number;
+            indexed = 0;
+        } else if (sscanf(line, " PREGAP %15s", time) == 1) {
+            pregap += msf_to_sectors(time);
+        } else if (file && sscanf(line, " INDEX %d %15s", &index, time) == 2) {
+            uint32_t at = msf_to_sectors(time);
+            if (!indexed) { /* a track's stored sectors begin at its first index */
+                offset += (uint64_t)(at - previous_index) * sector_size;
+                previous_index = at;
+                sector_size = !strcmp(mode, "MODE1/2048") ? 2048 : 2352;
+                indexed = 1;
+            }
+            if (index != 1) continue;
+            tracks[number].start = base + at + pregap;
+            tracks[number].audio = !strcmp(mode, "AUDIO");
+            tracks[number].file = file;
+            tracks[number].offset = offset + (uint64_t)(at - previous_index) * sector_size;
+            if (number == 1) {
+                disc = file;
+                user_sector = sector_size;
+                user_skip = !strcmp(mode, "MODE1/2048") ? 0 : !strcmp(mode, "MODE2/2352") ? 24 : 16;
+            }
+        }
+    }
+    fclose(cue);
+
+    /* The lead-out comes from the size of the last image. */
+    if (file && sector_size) leadout = base + previous_index + pregap + (uint32_t)((size - offset) / sector_size);
+    if (!disc || !leadout) { fprintf(stderr, "no usable tracks or image for %s\n", cue_path); exit(1); }
 }
 
 size_t cdrom_read(uint32_t sector, uint64_t offset, void *out, size_t size) {
@@ -283,8 +312,8 @@ void cdrom_audio(int16_t *stereo, int frames) {
             int t = track_at(sector);
             memset(sector_data, 0, sizeof sector_data);
             if (tracks[t].audio && sector >= tracks[t].start &&
-                !fseeko(disc, (off_t)(tracks[t].offset + (uint64_t)(sector - tracks[t].start) * 2352), SEEK_SET) &&
-                fread(sector_data, 1, sizeof sector_data, disc) != sizeof sector_data)
+                !fseeko(tracks[t].file, (off_t)(tracks[t].offset + (uint64_t)(sector - tracks[t].start) * 2352), SEEK_SET) &&
+                fread(sector_data, 1, sizeof sector_data, tracks[t].file) != sizeof sector_data)
                 memset(sector_data, 0, sizeof sector_data);
             held = sector;
         }
