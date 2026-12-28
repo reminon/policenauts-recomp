@@ -1,0 +1,20 @@
+__pycache__/
+/out/
+
+# Game files, drivers and fonts never belong in the repository, in either case.
+*.[bB][iI][nN]
+*.[cC][uU][eE]
+*.[fF][dD][iI]
+*.[eE][xX][eE]
+*.[sS][yY][sS]
+*.[wW][lL][dD]
+*.[pP][cC][mM]
+*.[tT][bB][lL]
+*.[rR][oO][mM]
+
+# Build results and run output
+*.apk
+*.keystore
+*.log
+*.wav
+*.ppm

@@ -1,0 +1,10 @@
+# Calls into the runtime before an instruction of the game's code, for the
+# things the player can change that the game has no way to. The bytes are
+# checked, so a hook cannot land in another version of the program.
+#
+# file offset : bytes of the instruction : C function
+f26c : 56 : mix_music
+f349 : 26 8b 15 : mix_voice
+f377 : 26 8b 55 02 : mix_voice
+f3a2 : 26 8b 55 04 : mix_voice
+f3cd : 26 8b 55 06 : mix_voice
