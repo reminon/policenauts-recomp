@@ -199,9 +199,12 @@ class Lifter:
             self.emit("daa_f(c);")
         elif name == "aam":
             base = ops[0].imm & 0xFF if ops else 10
-            al = self.temp("reg_get(c, AX, 1)")
-            self.emit("reg_set(c, AX, 2, (%s / %d) << 8 | %s %% %d);" % (al, base, al, base))
-            self.emit("szp(c, reg_get(c, AX, 1), 1);")
+            if base == 0:  # a divide fault, as for DIV
+                self.emit("c->ip = 0x%04x; c->interrupt(c, 0); BRANCH;" % (ins.address & 0xFFFF))
+            else:
+                al = self.temp("reg_get(c, AX, 1)")
+                self.emit("reg_set(c, AX, 2, (%s / %d) << 8 | %s %% %d);" % (al, base, al, base))
+                self.emit("szp(c, reg_get(c, AX, 1), 1);")
         elif name == "xchg":
             read_a, write_a, w = self.operand(ops[0])
             read_b, write_b, _ = self.operand(ops[1], w)
