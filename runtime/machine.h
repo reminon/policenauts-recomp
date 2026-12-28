@@ -130,10 +130,13 @@ void host_audio(const int16_t *stereo, int frames);
  * and the text with TEXT_NONE where it draws nothing. */
 void video_render_layers(const uint8_t *mem, uint8_t *graphics, uint8_t *text);
 
-/* smooth.c: draw the graphics layer of one frame at SMOOTH_SCALE rows per line,
- * in between positions while a pan lasts. Returns 1 when a pan step arrived. */
+/* smooth.c: draw the graphics layer of one frame with the positions between the
+ * steps of a pan. The result is SMOOTH_SCALE times the screen's height for a
+ * vertical pan, or times its width for a horizontal one, and is returned in
+ * width and height; out holds 640 * 400 * SMOOTH_SCALE pixels of RGB. Returns
+ * whether a step of a pan began. */
 #define SMOOTH_SCALE 4
-int smooth_frame(const uint8_t *graphics, uint8_t *out);
+int smooth_frame(const uint8_t *graphics, uint8_t *out, int *width, int *height);
 
 extern int skip_opening; /* a host may set it before the run: start past the opening */
 void host_halt(const uint8_t *mem); /* the run is over; may not return */

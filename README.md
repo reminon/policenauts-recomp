@@ -49,9 +49,10 @@ build takes the driver out of it (`tools/necdrv.py`).
 
 Controls: drag to move the cursor, tap to click, tap with two fingers to
 right-click. Rest a finger on the screen to fast-forward (four times the speed,
-without sound) until you lift it. With tap to point, a tap moves the cursor under the finger first,
+without sound) until you lift it; the settings can turn this off. With tap to point, a tap moves the cursor under the finger first,
 whenever the game shows one. The back gesture opens the settings (cursor speed,
-voice and music volume, tap to point, skip intro, smooth pans). The game mixes
+voice and music volume, tap to point, skip intro, smooth pans,
+fast-forward). The game mixes
 music and speech itself, so their volumes are set inside its own mixer
 (`tools/itp.hooks`); sound effects follow the phone's volume.
 

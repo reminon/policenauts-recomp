@@ -20,6 +20,7 @@ final class SettingsMenu extends ScrollView {
     private static final String CURSOR_SPEED = "cursorSpeed"; /* percent */
     private static final String SKIP_INTRO = "skipIntro";
     private static final String SMOOTH_PANS = "smoothPans";
+    private static final String HOLD_FAST_FORWARD = "holdFastForward";
     private static final String TAP_TO_POINT = "tapToPoint";
     private static final String VOICE_VOLUME = "voiceVolume"; /* percent */
     private static final String MUSIC_VOLUME = "musicVolume"; /* percent */
@@ -74,6 +75,12 @@ final class SettingsMenu extends ScrollView {
             smooth.accept(on);
         });
         rows.addView(pans);
+        CheckBox hold = new CheckBox(context);
+        hold.setText("Fast-forward. Rest a finger on the screen.");
+        hold.setTextColor(Color.WHITE);
+        hold.setChecked(holdToFastForward());
+        hold.setOnCheckedChangeListener((view, on) -> preferences.edit().putBoolean(HOLD_FAST_FORWARD, on).apply());
+        rows.addView(hold);
         Button done = new Button(context);
         done.setText("Close");
         done.setOnClickListener(v -> close.run());
@@ -121,6 +128,11 @@ final class SettingsMenu extends ScrollView {
 
     boolean tapToPoint() {
         return preferences.getBoolean(TAP_TO_POINT, true);
+    }
+
+    /** Whether a resting finger fast-forwards. */
+    boolean holdToFastForward() {
+        return preferences.getBoolean(HOLD_FAST_FORWARD, true);
     }
 
     boolean smoothPans() {

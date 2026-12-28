@@ -12,6 +12,8 @@ PROGRAM = r"""
 #include <string.h>
 #include "machine.h"
 static uint8_t screen[400][1920], out[1600][1920];
+static int columns, rows;
+static int frame(void) { return smooth_frame(screen[0], out[0], &columns, &rows); }
 static void draw(int scroll) {
     memset(screen, 0, sizeof screen);
     for (int y = 32; y < 284; y++)
@@ -20,7 +22,7 @@ static void draw(int scroll) {
 static int feed(int scroll, int frames) {
     int steps = 0;
     draw(scroll);
-    for (int i = 0; i < frames; i++) steps += smooth_frame(screen[0], out[0]);
+    for (int i = 0; i < frames; i++) steps += frame();
     return steps;
 }
 /* The value shown at output row `row` is that of picture line `line`. */
@@ -31,34 +33,34 @@ int main(void) {
     assert(shows(100 * 4, 102));
     assert(feed(4, 1) == 1);           /* a pan: one tenth of the step */
     assert(shows(100 * 4, 102));
-    for (int i = 0; i < 4; i++) smooth_frame(screen[0], out[0]);
+    for (int i = 0; i < 4; i++) frame();
     assert(shows(100 * 4, 103));       /* half way */
     assert(out[10 * 4][0] == 0 && out[300 * 4][0] == 0);
     assert(shows(283 * 4 + 3, 283 + 4 - 1) || shows(283 * 4 + 3, 283 + 4));
-    for (int i = 0; i < 5; i++) smooth_frame(screen[0], out[0]);
+    for (int i = 0; i < 5; i++) frame();
     assert(shows(100 * 4, 104));
     for (int y = 0; y < 400; y++)
         for (int i = 0; i < 4; i++) assert(!memcmp(out[y * 4 + i], screen[y], 1920));
     assert(feed(6, 9) == 1);           /* two rows written ahead of a step keep the pan */
     memset(screen[282], 1, 2 * 1920);
-    assert(smooth_frame(screen[0], out[0]) == 0 && out[282 * 4][0] != 0);
+    assert(frame() == 0 && out[282 * 4][0] != 0);
     assert(feed(8, 1) == 1 && shows(100 * 4, 106));
-    for (int i = 0; i < 4; i++) smooth_frame(screen[0], out[0]);
+    for (int i = 0; i < 4; i++) frame();
     assert(shows(100 * 4, 107));
     assert(feed(10, 10) == 1);         /* a caption that holds its place is not moved */
     draw(12);
     memset(screen[100] + 30, 1, 30);
     memset(screen[101] + 30, 1, 30);
-    assert(smooth_frame(screen[0], out[0]) == 1);
-    for (int i = 0; i < 9; i++) smooth_frame(screen[0], out[0]);
+    assert(frame() == 1);
+    for (int i = 0; i < 9; i++) frame();
     draw(14);
     memset(screen[100] + 30, 1, 30);
     memset(screen[101] + 30, 1, 30);
-    assert(smooth_frame(screen[0], out[0]) == 1);
-    for (int i = 0; i < 4; i++) smooth_frame(screen[0], out[0]);
+    assert(frame() == 1);
+    for (int i = 0; i < 4; i++) frame();
     for (int i = 0; i < 4; i++) assert(out[400 + i][30] == 1 && out[404 + i][30] == 1);
     memset(screen, 9, sizeof screen);  /* a cut is not a pan */
-    assert(smooth_frame(screen[0], out[0]) == 0 && out[800][0] == 9);
+    assert(frame() == 0 && out[800][0] == 9);
     return 0;
 }
 """

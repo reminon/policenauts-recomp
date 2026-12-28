@@ -52,7 +52,8 @@ static void smooth_check(const uint8_t *mem, long long frame) {
     const char *which = getenv("PN_SMOOTH_STEP");
     static uint8_t text[640 * 400 * 3];
     video_render_layers(mem, graphics, text);
-    if (smooth_frame(graphics, out)) {
+    int width, height;
+    if (smooth_frame(graphics, out, &width, &height)) {
         printf("pan step %d at frame %lld\n", ++steps, frame);
         if (which && steps == atoi(which)) saving = 1;
     }
@@ -61,7 +62,7 @@ static void smooth_check(const uint8_t *mem, long long frame) {
         snprintf(path, sizeof path, "smooth-%02d.ppm", saving++);
         FILE *f = fopen(path, "wb");
         if (!f) return;
-        fprintf(f, "P6\n640 %d\n255\n", 400 * SMOOTH_SCALE);
+        fprintf(f, "P6\n%d %d\n255\n", width, height);
         fwrite(out, 1, sizeof out, f);
         fclose(f);
     }

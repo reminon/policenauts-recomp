@@ -204,7 +204,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     /** A trackpad: drag to move the cursor, tap to click, tap with two fingers to right-click,
-     * rest a finger to fast-forward until it lifts. */
+     * rest a finger to fast-forward until it lifts, unless that is turned off. */
     private void touch(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -215,7 +215,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 fingers = 1;
                 restX = restY = 0;
                 stopHolding();
-                picture.postDelayed(hold, HOLD_MILLISECONDS);
+                if (settings.holdToFastForward()) picture.postDelayed(hold, HOLD_MILLISECONDS);
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
                 fingers = Math.max(fingers, event.getPointerCount());
